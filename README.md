@@ -204,6 +204,66 @@ game quality. The existing default is unchanged until its neighbors and
 player experience are evaluated. The benchmark results apply only to the
 specific model and dataset revisions linked above.
 
+### Additional model comparisons
+
+The same benchmark was run on 2026-12-29 against two additional Word2Vec
+models, each compared independently with frWac 500 CBOW cut100:
+
+```bash
+curl -fL -o models/frWiki_no_phrase_no_postag_500_cbow_cut10.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWiki_no_phrase_no_postag_500_cbow_cut10/resolve/df3493cc84d9e99d35dbf3999f51e381a0582f06/frWiki_no_phrase_no_postag_500_cbow_cut10.bin
+curl -fL -o models/french_word_vectors_v0.3.1.bin \
+  https://github.com/thjbdvlt/french-word-vectors/releases/download/v0.3.1/vectors.bin
+OPENBLAS_NUM_THREADS=1 poetry run python benchmark_models.py \
+  --models models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+           models/frWiki_no_phrase_no_postag_500_cbow_cut10.bin \
+  --ws353 models/fr-ws353.dataset --simlex models/fr-simlex.dataset
+OPENBLAS_NUM_THREADS=1 poetry run python benchmark_models.py \
+  --models models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+           models/french_word_vectors_v0.3.1.bin \
+  --ws353 models/fr-ws353.dataset --simlex models/fr-simlex.dataset
+```
+
+| Metric | frWac 500 | frWiki 500 |
+| ------ | --------- | ---------- |
+| WordSim Spearman (301 common pairs) | 0.545 | 0.601 |
+| WordSim shared-target ordering (531 comparisons) | 74.2% | 74.6% |
+| SimLex Spearman (839 common pairs) | 0.210 | 0.253 |
+| SimLex shared-target ordering (1,551 comparisons) | 56.7% | 57.4% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 28/30 |
+| WordSim eligible pairs covered | 330/334 | 302/334 |
+| SimLex eligible pairs covered | 874/882 | 839/882 |
+| Model file | 240 MB | 134 MB |
+
+| Metric | frWac 500 | French Word Vectors v0.3.1 |
+| ------ | --------- | -------------------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.377 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 63.3% |
+| SimLex Spearman (872 common pairs) | 0.201 | 0.177 |
+| SimLex shared-target ordering (1,636 comparisons) | 56.5% | 55.6% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 331/334 |
+| SimLex eligible pairs covered | 874/882 | 876/882 |
+| Model file | 240 MB | 275 MB |
+
+Common pairs differ between comparisons, so scores from different tables are
+not directly comparable. frWiki is promising on shared pairs and is smaller,
+but does not cover `impermanence` or `labyrinthique` in the hard list.
+French Word Vectors covers the game lists but performs worse on these quality
+metrics. Keep frWac 500 as the provisional recommendation until frWiki's
+coverage and gameplay are addressed; no automatic default change is implied.
+The [frWiki model](https://huggingface.co/Word2vec/fauconnier_frWiki_no_phrase_no_postag_500_cbow_cut10)
+is labeled CC BY 3.0. The [French Word Vectors repository](https://github.com/thjbdvlt/french-word-vectors)
+is GPL-3.0; check the model's redistribution terms separately.
+
+The tested files' SHA-256 digests are
+`b46da53cfd71fe0d508db39e71bfda8408ced648f79753af854b0fa600f7641c`
+for frWiki and
+`6a44973bbe8c105b5d3a15efee4ff583668bf6f66f819ef1eadca9196aee7049`
+for French Word Vectors. GitHub did not provide a published digest for the
+latter release; its hash identifies the file tested, not independent
+verification of its integrity.
+
 ## Word Lists
 
 The `data/` directory contains the curated French words that the bot can pick as the
