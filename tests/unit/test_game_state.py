@@ -271,63 +271,89 @@ class TestGameStateLeaderboard:
 
 
 class TestGameStateHints:
+    def test_hint_is_scored_and_recorded_for_requesting_user(self):
+        gs = GameState(scorer=FakeScorer())
+        gs.start_new_game("chat", Difficulty.EASY, hint_pool=["ch"])
+
+        assert gs.next_hint("alice") == (HintResult.OK, "ch")
+        entry = gs.history[0]
+        assert (entry.user, entry.raw_word, entry.score) == ("alice", "ch", 0.5)
+        assert gs.attempt_count == 1
+        assert gs.top_guesses() == [entry]
+        assert gs.submit_guess("bob", "CH").already_cited
+        assert gs.attempt_count == 1
+
+    def test_failed_scoring_does_not_consume_hint(self):
+        class FailingScorer(FakeScorer):
+            def score_guess(self, guess: str, target: str) -> float | None:
+                raise RuntimeError("Scoring failed")
+
+        gs = GameState(scorer=FailingScorer())
+        gs.start_new_game("chat", Difficulty.EASY, hint_pool=["chien"])
+        with pytest.raises(RuntimeError, match="Scoring failed"):
+            gs.next_hint("alice")
+        assert gs.history == []
+        assert gs.hints_revealed == []
+        assert gs.hints_given == 0
+
     def test_next_hint_ok_returns_word(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["loin", "proche"], hints_per_game=5)
-        result, word = gs.next_hint()
+        result, word = gs.next_hint("alice")
         assert result == HintResult.OK
         assert word == "loin"
 
     def test_next_hint_increments_counter(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["a", "b"], hints_per_game=5)
-        gs.next_hint()
+        gs.next_hint("alice")
         assert gs.hints_given == 1
 
     def test_next_hint_sequential(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["a", "b", "c"], hints_per_game=5)
-        _, w1 = gs.next_hint()
-        _, w2 = gs.next_hint()
+        _, w1 = gs.next_hint("alice")
+        _, w2 = gs.next_hint("alice")
         assert w1 == "a"
         assert w2 == "b"
 
     def test_hints_revealed_accumulates(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["a", "b"], hints_per_game=5)
-        gs.next_hint()
-        gs.next_hint()
+        gs.next_hint("alice")
+        gs.next_hint("alice")
         assert gs.hints_revealed == ["a", "b"]
 
     def test_next_hint_limit_reached(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["a", "b", "c"], hints_per_game=2)
-        gs.next_hint()
-        gs.next_hint()
-        result, word = gs.next_hint()
+        gs.next_hint("alice")
+        gs.next_hint("alice")
+        result, word = gs.next_hint("alice")
         assert result == HintResult.LIMIT_REACHED
         assert word is None
 
     def test_next_hint_pool_exhausted(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["a"], hints_per_game=5)
-        gs.next_hint()
-        result, word = gs.next_hint()
+        gs.next_hint("alice")
+        result, word = gs.next_hint("alice")
         assert result == HintResult.POOL_EXHAUSTED
         assert word is None
 
     def test_next_hint_skips_guessed_words(self):
         gs = GameState()
-        gs.start_new_game("chat", Difficulty.EASY, hint_pool=["chien", "maison"], hints_per_game=5)
+        gs.start_new_game("chat", Difficulty.EASY, hint_pool=["CHIEN", "maison"], hints_per_game=5)
         gs.submit_guess("alice", "chien")
-        result, word = gs.next_hint()
+        result, word = gs.next_hint("alice")
         assert result == HintResult.OK
         assert word == "maison"
+        assert [entry.raw_word for entry in gs.history] == ["chien", "maison"]
 
     def test_hints_reset_on_new_game(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY, hint_pool=["a", "b"], hints_per_game=5)
-        gs.next_hint()
+        gs.next_hint("alice")
         gs.start_new_game("maison", Difficulty.EASY)
         assert gs.hints_given == 0
         assert gs.hints_revealed == []
@@ -335,7 +361,7 @@ class TestGameStateHints:
     def test_hints_empty_when_no_pool(self):
         gs = GameState()
         gs.start_new_game("chat", Difficulty.EASY)
-        result, word = gs.next_hint()
+        result, word = gs.next_hint("alice")
         assert result == HintResult.POOL_EXHAUSTED
         assert word is None
 

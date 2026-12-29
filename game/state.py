@@ -235,11 +235,14 @@ class GameState:
     # Hint system
     # ------------------------------------------------------------------
 
-    def next_hint(self) -> Tuple[HintResult, str | None]:
-        """Return the next hint word from the pre-computed pool.
+    def next_hint(self, user: str) -> Tuple[HintResult, str | None]:
+        """Record and return the next hint word from the pre-computed pool.
 
         Words already guessed by players are silently skipped.  The counter
         is only incremented when a word is successfully returned.
+
+        Args:
+            user: Twitch login of the player requesting the hint.
 
         Returns:
             A ``(HintResult, word)`` tuple.  *word* is ``None`` when the
@@ -250,7 +253,8 @@ class GameState:
 
         guessed = {e.normalized_word for e in self._history}
         for word in self._hint_pool:
-            if word not in guessed and word not in self._hints_revealed:
+            if clean_word(word) not in guessed and word not in self._hints_revealed:
+                self.submit_guess(user, word)
                 self._hints_revealed.append(word)
                 self._hints_given += 1
                 return HintResult.OK, word

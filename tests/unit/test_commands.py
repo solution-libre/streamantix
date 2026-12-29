@@ -843,6 +843,7 @@ class TestHintCommand:
         await _hint_fn(bot, ctx)
         message = ctx.send.call_args[0][0]
         assert "broadcaster" in message.lower()
+        assert bot._game_state.history == []
 
     async def test_hint_no_game_sends_error(self):
         bot = make_bot()
@@ -858,6 +859,9 @@ class TestHintCommand:
         await _hint_fn(bot, ctx)
         message = ctx.send.call_args[0][0]
         assert "lumiere" in message
+        assert [(entry.user, entry.raw_word) for entry in bot._game_state.history] == [
+            ("viewer", "lumiere")
+        ]
 
     async def test_hint_broadcaster_shows_counter(self):
         bot = make_bot()
@@ -876,6 +880,7 @@ class TestHintCommand:
         await _hint_fn(bot, ctx2)  # limit reached
         message = ctx2.send.call_args[0][0]
         assert "limit" in message.lower() or "reached" in message.lower()
+        assert bot._game_state.attempt_count == 1
 
     async def test_hint_broadcaster_pool_exhausted(self):
         bot = make_bot()
@@ -887,6 +892,31 @@ class TestHintCommand:
         await _hint_fn(bot, ctx2)  # pool exhausted
         message = ctx2.send.call_args[0][0]
         assert "no more" in message.lower() or "pool" in message.lower()
+        assert bot._game_state.attempt_count == 1
+
+
+class TestHintRedemption:
+    @pytest.mark.parametrize("failure", ["no_game", "limit", "exhausted"])
+    async def test_failed_redemption_refunds_without_recording_guess(self, failure):
+        bot = make_bot()
+        if failure == "limit":
+            bot._game_state.start_new_game(
+                "chat", Difficulty.EASY, hint_pool=["chien"], hints_per_game=0
+            )
+        elif failure == "exhausted":
+            bot._game_state.start_new_game("chat", Difficulty.EASY)
+        channel = MagicMock()
+        channel.send = AsyncMock()
+        data = MagicMock()
+        data.user.name = "alice"
+        with patch.object(bot, "get_channel", return_value=channel), patch.object(
+            bot, "_cancel_redemption", new_callable=AsyncMock
+        ) as cancel, patch.object(bot, "_notify_overlay", new_callable=AsyncMock) as notify:
+            await bot._handle_hint_redemption(data)
+
+        cancel.assert_awaited_once_with(data)
+        notify.assert_not_awaited()
+        assert bot._game_state.history == []
 
 
 # ---------------------------------------------------------------------------

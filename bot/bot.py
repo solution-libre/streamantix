@@ -178,7 +178,7 @@ class StreamantixBot(commands.Bot):
             await self._cancel_redemption(data)
             return
 
-        result, word = self._game_state.next_hint()
+        result, word = self._game_state.next_hint(username)
 
         if result == HintResult.OK:
             n = self._game_state.hints_given
@@ -443,7 +443,7 @@ class StreamantixBot(commands.Bot):
             await ctx.send("No game is currently in progress.")
             return
 
-        result, word = self._game_state.next_hint()
+        result, word = self._game_state.next_hint(ctx.author.name)
 
         if result == HintResult.OK:
             n = self._game_state.hints_given

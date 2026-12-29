@@ -197,7 +197,10 @@ Streamantix supports an optional **semantic hint system** powered by Twitch Chan
 1. **At game start**, the bot pre-computes a pool of Word2Vec neighbors of the target word (default: 50 words)
 2. **Hints are revealed from farthest to closest**: hint 1 is moderately related, hint 5 is very close
 3. **Viewers redeem a custom reward** you create in your Twitch dashboard (e.g., "Streamantix Hint")
-4. **The bot posts the next hint in chat** and displays it persistently in the overlay
+4. **The bot posts the next hint in chat** and displays it persistently in the overlay.
+   The hint is also recorded as a normal guess by the viewer who redeemed it:
+   it counts as an attempt, receives a similarity score, and appears in the guess
+   leaderboard. A later submission of the same word is treated as a duplicate.
 5. **Redemptions are automatically refunded** when:
    - No game is currently running
    - The hint limit has been reached (default: 5 hints per game)
@@ -266,6 +269,8 @@ The broadcaster can trigger hints manually without spending channel points using
 ```text
 !sx hint
 ```
+
+Manual hints are recorded as normal guesses by the broadcaster.
 
 This is useful for:
 

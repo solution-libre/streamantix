@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
 from starlette.testclient import TestClient
 
 from bot.bot import StreamantixBot
@@ -15,6 +16,7 @@ from tests.conftest import FakeScorer, make_bot, make_ctx
 
 _start_fn = StreamantixBot.start_game._callback
 _guess_fn = StreamantixBot.guess._callback
+_hint_fn = StreamantixBot.hint._callback
 _solution_fn = StreamantixBot.solution._callback
 
 
@@ -24,6 +26,33 @@ _solution_fn = StreamantixBot.solution._callback
 
 
 class TestBotOverlayIntegration:
+    @pytest.mark.parametrize("source", ["redemption", "broadcaster"])
+    def test_hint_broadcasts_attributed_scored_guess(self, source):
+        overlay = OverlayServer()
+        bot = make_bot(cooldown=0, scorer=FakeScorer(), on_state_change=overlay.broadcast)
+        bot._game_state.start_new_game("chat", Difficulty.EASY, hint_pool=["ch"])
+        client = TestClient(overlay.app)
+
+        with client.websocket_connect("/ws") as ws:
+            if source == "redemption":
+                channel = MagicMock()
+                channel.send = AsyncMock()
+                redemption = MagicMock()
+                redemption.user.name = "alice"
+                with patch.object(bot, "get_channel", return_value=channel):
+                    asyncio.run(bot._handle_hint_redemption(redemption))
+                user = "alice"
+            else:
+                ctx = make_ctx(is_broadcaster=True, author_name="streamer")
+                asyncio.run(_hint_fn(bot, ctx))
+                user = "streamer"
+            data = json.loads(ws.receive_text())
+
+        assert data["attempt_count"] == 1
+        assert data["last_guess"] == {"word": "ch", "score": 0.5, "user": user}
+        assert data["top_guesses"] == [{"word": "ch", "score": 0.5, "user": user}]
+        assert data["hints"] == ["ch"]
+
     def test_start_game_broadcasts_running_state(self):
         overlay = OverlayServer()
         bot = make_bot(cooldown=0, on_state_change=overlay.broadcast)
