@@ -140,6 +140,206 @@ The `.secrets/` directory is gitignored to prevent accidentally committing token
    MODEL_PATH=/path/to/your/model.bin poetry run python main.py
    ```
 
+## Comparing word embedding models
+
+The benchmark compares the current 700-dimensional skip-gram model with
+Fauconnier's 500-dimensional CBOW `cut100` model. Run the following commands
+from the repository root; the model files and datasets remain untracked:
+
+```bash
+mkdir -p models
+curl -fL -o models/frWac_no_postag_no_phrase_700_skip_cut50.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_no_postag_no_phrase_700_skip_cut50/resolve/21dec8bc26c968ae2955d4f2a2cce0c422686fef/frWac_no_postag_no_phrase_700_skip_cut50.bin
+curl -fL -o models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_no_postag_no_phrase_500_cbow_cut100/resolve/4ddd670492087ed599301811c74ef2bc82ac08e1/frWac_no_postag_no_phrase_500_cbow_cut100.bin
+curl -fL -o models/fr-ws353.dataset \
+  https://raw.githubusercontent.com/siabar/Multilingual_Wordpairs/c16e559f64d7c8447c415092ea66c25917b5b81c/Gold_Standards/fr-ws353.dataset
+curl -fL -o models/fr-simlex.dataset \
+  https://raw.githubusercontent.com/siabar/Multilingual_Wordpairs/c16e559f64d7c8447c415092ea66c25917b5b81c/Gold_Standards/fr-simlex.dataset
+OPENBLAS_NUM_THREADS=1 poetry run python benchmark_models.py \
+  --models models/frWac_no_postag_no_phrase_700_skip_cut50.bin \
+           models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+  --ws353 models/fr-ws353.dataset --simlex models/fr-simlex.dataset
+```
+
+The JSON report lists the models in command-line order. For each dataset it
+reports coverage, Spearman correlation with the reference scores, and the
+fraction of correctly ordered guesses sharing a target. Quality metrics use
+only pairs known by **both** models. Tied reference scores are excluded from
+the ordering metric; tied model predictions count as incorrect. The report
+also includes the coverage of each game difficulty list, model file size,
+loading time, and median `score_guess` latency for up to five fixed pairs.
+Timings depend on the machine, BLAS settings, and filesystem cache.
+
+The [Indra translated datasets](https://github.com/siabar/Multilingual_Wordpairs)
+translate and review the original English WordSim-353 and SimLex-999 pairs;
+their scores are not new French judgments. WordSim measures relatedness, while
+SimLex emphasizes similarity. Multi-word, hyphenated, and identical pairs are
+excluded because they do not represent distinct single-word guesses. These
+datasets are imperfect proxies for actual gameplay: inspect neighbors and
+play-test before changing the default model.
+
+### Recorded comparison and recommendation
+
+On 2026-12-29, using Python 3.12.13, Gensim 4.4.0, SciPy 1.17.1 and
+one OpenBLAS thread on an Intel Core i7-5600U:
+
+| Metric | 700 skip-gram (current) | 500 CBOW cut100 |
+| ------ | ----------------------- | --------------- |
+| WordSim-353 Spearman (330 common pairs) | 0.547 | 0.513 |
+| WordSim shared-target ordering (637 comparisons) | 70.2% | 70.6% |
+| SimLex-999 Spearman (874 common pairs) | 0.183 | 0.201 |
+| SimLex shared-target ordering (1,640 comparisons) | 57.0% | 56.5% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 331/334 | 330/334 |
+| SimLex eligible pairs covered | 874/882 | 874/882 |
+| Model file | 518 MB | 240 MB |
+| Load time (one run) | 6.18 s | 2.64 s |
+| Median score latency (five pairs) | 1.65 s | 0.34 s |
+
+**Recommendation:** try 500 CBOW cut100 first for its smaller file and lower
+measured latency. The semantic results are mixed and the translated datasets
+are not a gameplay test, so this is a provisional choice, not proof of better
+game quality. The existing default is unchanged until its neighbors and
+player experience are evaluated. The benchmark results apply only to the
+specific model and dataset revisions linked above.
+
+### Additional model comparisons
+
+The same benchmark was run on 2026-12-29 against two additional Word2Vec
+models, each compared independently with frWac 500 CBOW cut100:
+
+```bash
+curl -fL -o models/frWiki_no_phrase_no_postag_500_cbow_cut10.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWiki_no_phrase_no_postag_500_cbow_cut10/resolve/df3493cc84d9e99d35dbf3999f51e381a0582f06/frWiki_no_phrase_no_postag_500_cbow_cut10.bin
+curl -fL -o models/french_word_vectors_v0.3.1.bin \
+  https://github.com/thjbdvlt/french-word-vectors/releases/download/v0.3.1/vectors.bin
+OPENBLAS_NUM_THREADS=1 poetry run python benchmark_models.py \
+  --models models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+           models/frWiki_no_phrase_no_postag_500_cbow_cut10.bin \
+  --ws353 models/fr-ws353.dataset --simlex models/fr-simlex.dataset
+OPENBLAS_NUM_THREADS=1 poetry run python benchmark_models.py \
+  --models models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+           models/french_word_vectors_v0.3.1.bin \
+  --ws353 models/fr-ws353.dataset --simlex models/fr-simlex.dataset
+```
+
+| Metric | frWac 500 | frWiki 500 |
+| ------ | --------- | ---------- |
+| WordSim Spearman (301 common pairs) | 0.545 | 0.601 |
+| WordSim shared-target ordering (531 comparisons) | 74.2% | 74.6% |
+| SimLex Spearman (839 common pairs) | 0.210 | 0.253 |
+| SimLex shared-target ordering (1,551 comparisons) | 56.7% | 57.4% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 28/30 |
+| WordSim eligible pairs covered | 330/334 | 302/334 |
+| SimLex eligible pairs covered | 874/882 | 839/882 |
+| Model file | 240 MB | 134 MB |
+
+| Metric | frWac 500 | French Word Vectors v0.3.1 |
+| ------ | --------- | -------------------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.377 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 63.3% |
+| SimLex Spearman (872 common pairs) | 0.201 | 0.177 |
+| SimLex shared-target ordering (1,636 comparisons) | 56.5% | 55.6% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 331/334 |
+| SimLex eligible pairs covered | 874/882 | 876/882 |
+| Model file | 240 MB | 275 MB |
+
+Common pairs differ between comparisons, so scores from different tables are
+not directly comparable. frWiki is promising on shared pairs and is smaller,
+but does not cover `impermanence` or `labyrinthique` in the hard list.
+French Word Vectors covers the game lists but performs worse on these quality
+metrics. Keep frWac 500 as the provisional recommendation until frWiki's
+coverage and gameplay are addressed; no automatic default change is implied.
+The [frWiki model](https://huggingface.co/Word2vec/fauconnier_frWiki_no_phrase_no_postag_500_cbow_cut10)
+is labeled CC BY 3.0. The [French Word Vectors repository](https://github.com/thjbdvlt/french-word-vectors)
+is GPL-3.0; check the model's redistribution terms separately.
+
+The tested files' SHA-256 digests are
+`b46da53cfd71fe0d508db39e71bfda8408ced648f79753af854b0fa600f7641c`
+for frWiki and
+`6a44973bbe8c105b5d3a15efee4ff583668bf6f66f819ef1eadca9196aee7049`
+for French Word Vectors. GitHub did not provide a published digest for the
+latter release; its hash identifies the file tested, not independent
+verification of its integrity.
+
+### Further frWac and Subs2Vec comparisons
+
+The following comparisons use the same environment and datasets described
+above. Download the two frWac files and the 100-dimensional CBOW Subs2Vec
+model (context window 5); the latter is distributed as a compressed CSV:
+
+```bash
+curl -fL -o models/frWac_no_postag_no_phrase_500_skip_cut100.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_no_postag_no_phrase_500_skip_cut100/resolve/0eafb7289e80edb8c2e3511babc9bd8cdda1683d/frWac_no_postag_no_phrase_500_skip_cut100.bin
+curl -fL -o models/frWac_non_lem_no_postag_no_phrase_500_skip_cut100.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_non_lem_no_postag_no_phrase_500_skip_cut100/resolve/17b902b2e86ecd44403a859832d4bdaaa237d1e1/frWac_non_lem_no_postag_no_phrase_500_skip_cut100.bin
+curl -fL -o models/subs2vec_fr_100_5_cbow.csv.bz2 \
+  'https://zenodo.org/records/22689114/files/fr_100_5_cbow_wxd.csv.bz2?download=1'
+poetry run python convert_subs2vec.py \
+  models/subs2vec_fr_100_5_cbow.csv.bz2 models/subs2vec_fr_100_5_cbow.bin
+```
+
+Use the benchmark command above with frWac 500 CBOW as the first model and
+each new binary in turn as the second. The converter preserves the order of
+the CSV, excluding keys containing whitespace because Word2Vec's binary
+format uses whitespace as a separator. It rejects malformed or duplicate
+keys rather than silently producing a partial model. The resulting ranking
+therefore applies to the converted vocabulary, not the complete source CSV.
+[Subs2Vec](https://zenodo.org/records/22689114) is distributed under CC BY 4.0.
+The compressed CSV's published MD5 is `6c6a63cee038b14e58cdd8dcc081e0f0`.
+
+| Metric | frWac 500 CBOW | frWac 500 Skip-gram |
+| ------ | -------------- | ------------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.555 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 69.9% |
+| SimLex Spearman (874 common pairs) | 0.201 | 0.166 |
+| SimLex shared-target ordering (1,640 comparisons) | 56.5% | 56.6% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 330/334 |
+| SimLex eligible pairs covered | 874/882 | 874/882 |
+| Model file | 240 MB | 240 MB |
+| Load time (one run) | 2.94 s | 2.17 s |
+| Median score latency (five pairs) | 0.65 s | 0.50 s |
+
+| Metric | frWac 500 CBOW | frWac 500 Skip-gram, non-lemmatized |
+| ------ | -------------- | ----------------------------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.542 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 70.0% |
+| SimLex Spearman (872 common pairs) | 0.200 | 0.184 |
+| SimLex shared-target ordering (1,635 comparisons) | 56.4% | 57.6% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 330/334 |
+| SimLex eligible pairs covered | 874/882 | 876/882 |
+| Model file | 240 MB | 313 MB |
+| Load time (one run) | 1.64 s | 2.23 s |
+| Median score latency (five pairs) | 0.31 s | 0.94 s |
+
+| Metric | frWac 500 CBOW | Subs2Vec 100 CBOW |
+| ------ | -------------- | ----------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.456 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 66.9% |
+| SimLex Spearman (874 common pairs) | 0.201 | 0.223 |
+| SimLex shared-target ordering (1,640 comparisons) | 56.5% | 58.4% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 334/334 |
+| SimLex eligible pairs covered | 874/882 | 882/882 |
+| Model file | 240 MB | 372 MB converted |
+| Load time (one run) | 2.82 s | 8.91 s |
+| Median score latency (five pairs) | 0.69 s | 0.77 s |
+
+The Subs2Vec conversion retained 906,997 vectors and skipped 18,136
+whitespace-containing keys. It has wider coverage on these datasets and better
+SimLex results, but worse WordSim results. It warrants a gameplay trial rather
+than an automatic replacement.
+
+The Skip-gram variants improve WordSim correlation but do not consistently
+improve SimLex or shared-target ordering. These mixed results do not establish
+one model as best for gameplay. Common-pair sets differ between comparisons.
+The timings are illustrative single runs on a shared machine; the first
+comparison also ran during other downloads and checksum verification.
+
 ## Word Lists
 
 The `data/` directory contains the curated French words that the bot can pick as the
