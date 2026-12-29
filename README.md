@@ -264,6 +264,82 @@ for French Word Vectors. GitHub did not provide a published digest for the
 latter release; its hash identifies the file tested, not independent
 verification of its integrity.
 
+### Further frWac and Subs2Vec comparisons
+
+The following comparisons use the same environment and datasets described
+above. Download the two frWac files and the 100-dimensional CBOW Subs2Vec
+model (context window 5); the latter is distributed as a compressed CSV:
+
+```bash
+curl -fL -o models/frWac_no_postag_no_phrase_500_skip_cut100.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_no_postag_no_phrase_500_skip_cut100/resolve/0eafb7289e80edb8c2e3511babc9bd8cdda1683d/frWac_no_postag_no_phrase_500_skip_cut100.bin
+curl -fL -o models/frWac_non_lem_no_postag_no_phrase_500_skip_cut100.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_non_lem_no_postag_no_phrase_500_skip_cut100/resolve/17b902b2e86ecd44403a859832d4bdaaa237d1e1/frWac_non_lem_no_postag_no_phrase_500_skip_cut100.bin
+curl -fL -o models/subs2vec_fr_100_5_cbow.csv.bz2 \
+  'https://zenodo.org/records/22689114/files/fr_100_5_cbow_wxd.csv.bz2?download=1'
+poetry run python convert_subs2vec.py \
+  models/subs2vec_fr_100_5_cbow.csv.bz2 models/subs2vec_fr_100_5_cbow.bin
+```
+
+Use the benchmark command above with frWac 500 CBOW as the first model and
+each new binary in turn as the second. The converter preserves the order of
+the CSV, excluding keys containing whitespace because Word2Vec's binary
+format uses whitespace as a separator. It rejects malformed or duplicate
+keys rather than silently producing a partial model. The resulting ranking
+therefore applies to the converted vocabulary, not the complete source CSV.
+[Subs2Vec](https://zenodo.org/records/22689114) is distributed under CC BY 4.0.
+The compressed CSV's published MD5 is `6c6a63cee038b14e58cdd8dcc081e0f0`.
+
+| Metric | frWac 500 CBOW | frWac 500 Skip-gram |
+| ------ | -------------- | ------------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.555 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 69.9% |
+| SimLex Spearman (874 common pairs) | 0.201 | 0.166 |
+| SimLex shared-target ordering (1,640 comparisons) | 56.5% | 56.6% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 330/334 |
+| SimLex eligible pairs covered | 874/882 | 874/882 |
+| Model file | 240 MB | 240 MB |
+| Load time (one run) | 2.94 s | 2.17 s |
+| Median score latency (five pairs) | 0.65 s | 0.50 s |
+
+| Metric | frWac 500 CBOW | frWac 500 Skip-gram, non-lemmatized |
+| ------ | -------------- | ----------------------------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.542 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 70.0% |
+| SimLex Spearman (872 common pairs) | 0.200 | 0.184 |
+| SimLex shared-target ordering (1,635 comparisons) | 56.4% | 57.6% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 330/334 |
+| SimLex eligible pairs covered | 874/882 | 876/882 |
+| Model file | 240 MB | 313 MB |
+| Load time (one run) | 1.64 s | 2.23 s |
+| Median score latency (five pairs) | 0.31 s | 0.94 s |
+
+| Metric | frWac 500 CBOW | Subs2Vec 100 CBOW |
+| ------ | -------------- | ----------------- |
+| WordSim Spearman (330 common pairs) | 0.513 | 0.456 |
+| WordSim shared-target ordering (637 comparisons) | 70.6% | 66.9% |
+| SimLex Spearman (874 common pairs) | 0.201 | 0.223 |
+| SimLex shared-target ordering (1,640 comparisons) | 56.5% | 58.4% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 330/334 | 334/334 |
+| SimLex eligible pairs covered | 874/882 | 882/882 |
+| Model file | 240 MB | 372 MB converted |
+| Load time (one run) | 2.82 s | 8.91 s |
+| Median score latency (five pairs) | 0.69 s | 0.77 s |
+
+The Subs2Vec conversion retained 906,997 vectors and skipped 18,136
+whitespace-containing keys. It has wider coverage on these datasets and better
+SimLex results, but worse WordSim results. It warrants a gameplay trial rather
+than an automatic replacement.
+
+The Skip-gram variants improve WordSim correlation but do not consistently
+improve SimLex or shared-target ordering. These mixed results do not establish
+one model as best for gameplay. Common-pair sets differ between comparisons.
+The timings are illustrative single runs on a shared machine; the first
+comparison also ran during other downloads and checksum verification.
+
 ## Word Lists
 
 The `data/` directory contains the curated French words that the bot can pick as the
