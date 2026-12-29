@@ -140,6 +140,70 @@ The `.secrets/` directory is gitignored to prevent accidentally committing token
    MODEL_PATH=/path/to/your/model.bin poetry run python main.py
    ```
 
+## Comparing word embedding models
+
+The benchmark compares the current 700-dimensional skip-gram model with
+Fauconnier's 500-dimensional CBOW `cut100` model. Run the following commands
+from the repository root; the model files and datasets remain untracked:
+
+```bash
+mkdir -p models
+curl -fL -o models/frWac_no_postag_no_phrase_700_skip_cut50.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_no_postag_no_phrase_700_skip_cut50/resolve/21dec8bc26c968ae2955d4f2a2cce0c422686fef/frWac_no_postag_no_phrase_700_skip_cut50.bin
+curl -fL -o models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+  https://huggingface.co/Word2vec/fauconnier_frWac_no_postag_no_phrase_500_cbow_cut100/resolve/4ddd670492087ed599301811c74ef2bc82ac08e1/frWac_no_postag_no_phrase_500_cbow_cut100.bin
+curl -fL -o models/fr-ws353.dataset \
+  https://raw.githubusercontent.com/siabar/Multilingual_Wordpairs/c16e559f64d7c8447c415092ea66c25917b5b81c/Gold_Standards/fr-ws353.dataset
+curl -fL -o models/fr-simlex.dataset \
+  https://raw.githubusercontent.com/siabar/Multilingual_Wordpairs/c16e559f64d7c8447c415092ea66c25917b5b81c/Gold_Standards/fr-simlex.dataset
+OPENBLAS_NUM_THREADS=1 poetry run python benchmark_models.py \
+  --models models/frWac_no_postag_no_phrase_700_skip_cut50.bin \
+           models/frWac_no_postag_no_phrase_500_cbow_cut100.bin \
+  --ws353 models/fr-ws353.dataset --simlex models/fr-simlex.dataset
+```
+
+The JSON report lists the models in command-line order. For each dataset it
+reports coverage, Spearman correlation with the reference scores, and the
+fraction of correctly ordered guesses sharing a target. Quality metrics use
+only pairs known by **both** models. Tied reference scores are excluded from
+the ordering metric; tied model predictions count as incorrect. The report
+also includes the coverage of each game difficulty list, model file size,
+loading time, and median `score_guess` latency for up to five fixed pairs.
+Timings depend on the machine, BLAS settings, and filesystem cache.
+
+The [Indra translated datasets](https://github.com/siabar/Multilingual_Wordpairs)
+translate and review the original English WordSim-353 and SimLex-999 pairs;
+their scores are not new French judgments. WordSim measures relatedness, while
+SimLex emphasizes similarity. Multi-word, hyphenated, and identical pairs are
+excluded because they do not represent distinct single-word guesses. These
+datasets are imperfect proxies for actual gameplay: inspect neighbors and
+play-test before changing the default model.
+
+### Recorded comparison and recommendation
+
+On 2026-12-29, using Python 3.12.13, Gensim 4.4.0, SciPy 1.17.1 and
+one OpenBLAS thread on an Intel Core i7-5600U:
+
+| Metric | 700 skip-gram (current) | 500 CBOW cut100 |
+| ------ | ----------------------- | --------------- |
+| WordSim-353 Spearman (330 common pairs) | 0.547 | 0.513 |
+| WordSim shared-target ordering (637 comparisons) | 70.2% | 70.6% |
+| SimLex-999 Spearman (874 common pairs) | 0.183 | 0.201 |
+| SimLex shared-target ordering (1,640 comparisons) | 57.0% | 56.5% |
+| Easy / medium / hard target coverage | 40/40, 34/34, 30/30 | 40/40, 34/34, 30/30 |
+| WordSim eligible pairs covered | 331/334 | 330/334 |
+| SimLex eligible pairs covered | 874/882 | 874/882 |
+| Model file | 518 MB | 240 MB |
+| Load time (one run) | 6.18 s | 2.64 s |
+| Median score latency (five pairs) | 1.65 s | 0.34 s |
+
+**Recommendation:** try 500 CBOW cut100 first for its smaller file and lower
+measured latency. The semantic results are mixed and the translated datasets
+are not a gameplay test, so this is a provisional choice, not proof of better
+game quality. The existing default is unchanged until its neighbors and
+player experience are evaluated. The benchmark results apply only to the
+specific model and dataset revisions linked above.
+
 ## Word Lists
 
 The `data/` directory contains the curated French words that the bot can pick as the
